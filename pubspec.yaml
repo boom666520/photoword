@@ -1,0 +1,30 @@
+name: photoword
+description: "拍词 · 把现实里的东西撕下来当贴纸，顺便记住它叫什么"
+publish_to: 'none'
+version: 0.6.0+6
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  image_picker: ^1.1.2
+  tflite_flutter: ^0.12.1
+  path_provider: ^2.1.4
+  image: ^4.2.0
+  flutter_tts: ^4.0.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/u2netp.tflite
+    - assets/mobilenet.tflite
+    - assets/labels.txt
+    - assets/zh.json
