@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
@@ -11,14 +11,14 @@ import 'services/classifier.dart';
 import 'services/cutout.dart';
 import 'services/store.dart';
 
-const kBg = Color(0xFFFAF7F2);
-const kCard = Color(0xFFFEFCF7);
-const kInk = Color(0xFF26241F);
-const kSub = Color(0xFF948D82);
-const kAccent = Color(0xFF5E7F6B);
-const kLine = Color(0xFFE8E2D7);
-const kChip = Color(0xFFF1EDE4);
-const kBody = Color(0xFF6E675C);
+// iOS 系统色 + 品牌米白
+const kBg = Color(0xFFF7F4EE);
+const kCard = Color(0xFFFFFFFF);
+const kInk = Color(0xFF1C1C1E);
+const kSub = Color(0xFF8A8A8E);
+const kAccent = Color(0xFF4F7A62);
+const kLine = Color(0xFFE8E3D9);
+const kBody = Color(0xFF6C6C70);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,13 +31,18 @@ class PhotoWordApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return CupertinoApp(
       title: '拍词',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
+      theme: const CupertinoThemeData(
+        brightness: Brightness.light,
+        primaryColor: kAccent,
         scaffoldBackgroundColor: kBg,
-        colorScheme: ColorScheme.fromSeed(seedColor: kAccent, surface: kBg),
+        barBackgroundColor: kBg,
+        textTheme: CupertinoTextThemeData(
+          primaryColor: kInk,
+          textStyle: TextStyle(fontSize: 17, color: kInk, letterSpacing: -0.2),
+        ),
       ),
       home: const HomeShell(),
     );
@@ -82,39 +87,31 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _shoot() async {
     if (!_ready) return;
-    final source = await showModalBottomSheet<ImageSource>(
+    HapticFeedback.lightImpact();
+    final source = await showCupertinoModalPopup<ImageSource>(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        margin: const EdgeInsets.all(14),
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(22)),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          _sheetItem('拍一张', Icons.photo_camera_outlined,
-              () => Navigator.pop(ctx, ImageSource.camera)),
-          _sheetItem('从相册选', Icons.photo_library_outlined,
-              () => Navigator.pop(ctx, ImageSource.gallery)),
-          const SizedBox(height: 4),
-          _sheetItem('取消', Icons.close, () => Navigator.pop(ctx), muted: true),
-        ]),
+      builder: (ctx) => CupertinoActionSheet(
+        title: const Text('把眼前的东西撕下来'),
+        message: const Text('拍下来，它就变成一张贴纸单词卡'),
+        actions: [
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.pop(ctx, ImageSource.camera),
+            child: const Text('拍一张'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.pop(ctx, ImageSource.gallery),
+            child: const Text('从相册选'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('取消'),
+        ),
       ),
     );
     if (source == null) return;
     await _runPipeline(source);
-  }
-
-  Widget _sheetItem(String text, IconData icon, VoidCallback onTap, {bool muted = false}) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-        child: Row(children: [
-          Icon(icon, size: 20, color: muted ? kSub : kInk),
-          const SizedBox(width: 14),
-          Text(text, style: TextStyle(fontSize: 16, color: muted ? kSub : kInk)),
-        ]),
-      ),
-    );
   }
 
   Future<void> _runPipeline(ImageSource source) async {
@@ -122,7 +119,7 @@ class _HomeShellState extends State<HomeShell> {
         source: source, maxWidth: 1600, maxHeight: 1600, imageQuality: 90);
     if (picked == null) return;
     setState(() => _busy = true);
-    await Future.delayed(const Duration(milliseconds: 80));
+    await Future.delayed(const Duration(milliseconds: 60));
 
     final bytes = await File(picked.path).readAsBytes();
     var decoded = img.decodeImage(bytes);
@@ -147,7 +144,8 @@ class _HomeShellState extends State<HomeShell> {
 
     if (mounted) setState(() => _busy = false);
     if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(
+    HapticFeedback.mediumImpact();
+    await Navigator.of(context).push(CupertinoPageRoute(
       builder: (_) => ResultPage(
         photoJpg: photoJpg,
         stickerPng: cut?.stickerPng,
@@ -159,62 +157,78 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kBg,
-      body: Stack(children: [
+    return ColoredBox(
+      color: kBg,
+      child: Stack(children: [
         IndexedStack(index: _tab, children: [
           WallPage(onShoot: _shoot),
           const ReviewPage(),
         ]),
         if (_busy)
           Positioned.fill(
-            child: Container(
+            child: ColoredBox(
               color: kBg,
-              alignment: Alignment.center,
-              child: const Column(mainAxisSize: MainAxisSize.min, children: [
-                SizedBox(
-                    width: 26,
-                    height: 26,
-                    child: CircularProgressIndicator(strokeWidth: 2.2, color: kAccent)),
-                SizedBox(height: 16),
-                Text('正在把它撕下来…', style: TextStyle(fontSize: 13, color: kSub)),
-              ]),
-            ),
-          ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: Container(
-            padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).padding.bottom + 6, top: 10),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: [kBg, Color(0x00FAF7F2)],
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const CupertinoActivityIndicator(radius: 13, color: kAccent),
+                  const SizedBox(height: 18),
+                  Text('正在把它撕下来…',
+                      style: TextStyle(fontSize: 14, color: kSub, letterSpacing: -0.1)),
+                ],
               ),
             ),
-            child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-              _tabButton('词墙', 0),
-              _shutter(),
-              _tabButton('复习', 1),
-            ]),
           ),
-        ),
+        _bottomBar(context),
       ]),
     );
   }
 
-  Widget _tabButton(String text, int index) {
+  Widget _bottomBar(BuildContext context) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: Container(
+        padding: EdgeInsets.only(
+            top: 10, bottom: MediaQuery.of(context).padding.bottom + 8),
+        decoration: BoxDecoration(
+          color: kBg.withOpacity(0.94),
+          border: const Border(top: BorderSide(color: kLine, width: 0.5)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            _tabItem(CupertinoIcons.square_grid_2x2, '词墙', 0),
+            _shutter(),
+            _tabItem(CupertinoIcons.rectangle_on_rectangle_angled, '复习', 1),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tabItem(IconData icon, String label, int index) {
     final active = _tab == index;
-    return TextButton(
-      onPressed: () => setState(() => _tab = index),
-      child: Text(text,
-          style: TextStyle(
-              fontSize: 14,
-              color: active ? kInk : kSub,
-              fontWeight: active ? FontWeight.w600 : FontWeight.w400)),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => _tab = index);
+      },
+      child: SizedBox(
+        width: 84,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 24, color: active ? kAccent : const Color(0xFFB0ADA6)),
+          const SizedBox(height: 3),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 10,
+                  height: 1.1,
+                  color: active ? kAccent : const Color(0xFFB0ADA6))),
+        ]),
+      ),
     );
   }
 
@@ -222,19 +236,24 @@ class _HomeShellState extends State<HomeShell> {
     return GestureDetector(
       onTap: _shoot,
       child: Container(
-        width: 64,
-        height: 64,
+        width: 70,
+        height: 70,
         decoration: BoxDecoration(
-          color: kAccent,
           shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-                color: kAccent.withOpacity(0.28),
-                blurRadius: 16,
-                offset: const Offset(0, 6))
-          ],
+          border: Border.all(color: kAccent.withOpacity(0.22), width: 3.5),
         ),
-        child: const Icon(Icons.photo_camera_rounded, color: Colors.white, size: 26),
+        child: Center(
+          child: Container(
+            width: 57,
+            height: 57,
+            decoration: BoxDecoration(
+              color: _ready ? kAccent : const Color(0xFFBFC7C1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(CupertinoIcons.camera_fill,
+                color: CupertinoColors.white, size: 24),
+          ),
+        ),
       ),
     );
   }
@@ -260,99 +279,126 @@ class _WallPageState extends State<WallPage> {
   @override
   Widget build(BuildContext context) {
     final words = Store.instance.words;
-    return SafeArea(
-      bottom: false,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 16, 22, 4),
-          child: Row(children: [
-            const Text('拍词',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: kInk)),
-            const Spacer(),
-            Text('已撕下 ${words.length} 张 · 连续 ${Store.instance.streak} 天',
-                style: const TextStyle(fontSize: 12, color: kSub)),
-          ]),
-        ),
-        Expanded(
-          child: words.isEmpty
-              ? const Center(
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text('墙上还空着', style: TextStyle(fontSize: 17, color: kInk)),
-                  SizedBox(height: 8),
-                  Text('点下面的绿圆钮，把眼前的东西撕下来',
-                      style: TextStyle(fontSize: 13, color: kSub)),
-                ]))
-              : RefreshIndicator(
-                  onRefresh: () async => setState(() {}),
-                  child: GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 130),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 4,
-                        crossAxisSpacing: 4,
-                        childAspectRatio: 0.86),
-                    itemCount: words.length,
-                    itemBuilder: (ctx, i) => _cell(ctx, words[i], i),
-                  ),
+    return CupertinoPageScaffold(
+      backgroundColor: kBg,
+      child: CustomScrollView(
+        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+        slivers: [
+          CupertinoSliverNavigationBar(
+            largeTitle: const Text('拍词',
+                style: TextStyle(
+                    fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.6)),
+            backgroundColor: kBg.withOpacity(0.92),
+            border: const Border(bottom: BorderSide(color: Color(0x11000000), width: 0.5)),
+            trailing: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Text('${words.length} 张 · ${Store.instance.streak} 天',
+                  style: const TextStyle(fontSize: 12, color: kSub)),
+            ),
+          ),
+          if (words.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 120),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text('墙上还空着',
+                        style: TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w600,
+                            color: kInk,
+                            letterSpacing: -0.3)),
+                    SizedBox(height: 8),
+                    Text('点下面的绿圆钮，把眼前的东西撕下来',
+                        style: TextStyle(fontSize: 14, color: kSub)),
+                  ],
                 ),
-        ),
-      ]),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 130),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 6,
+                  childAspectRatio: 0.82,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (ctx, i) => _cell(context, words[i], i),
+                  childCount: words.length,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
   Widget _cell(BuildContext context, WordEntry e, int i) {
     final file = File(e.hasSticker ? e.stickerPath : e.photoPath);
-    final angle = ((i * 37) % 9 - 4) * 0.012;
+    final angle = ((i * 37) % 9 - 4) * 0.010;
     return GestureDetector(
-      onTap: () => _speak(e.word),
-      onLongPress: () => _menu(context, e),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        _speak(e.word);
+      },
+      onLongPress: () {
+        HapticFeedback.mediumImpact();
+        _menu(context, e);
+      },
       child: Transform.rotate(
         angle: angle,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Expanded(
-            child: file.existsSync()
-                ? Image.file(file, fit: BoxFit.contain)
-                : const SizedBox.shrink(),
+            child: Center(
+              child: file.existsSync()
+                  ? Image.file(file, fit: BoxFit.contain)
+                  : const SizedBox.shrink(),
+            ),
           ),
+          const SizedBox(height: 2),
           Text(e.word,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: kInk)),
+              style: const TextStyle(fontSize: 12.5, color: kInk, letterSpacing: -0.2)),
         ]),
       ),
     );
   }
 
   void _menu(BuildContext context, WordEntry e) {
-    showModalBottomSheet(
+    showCupertinoModalPopup(
       context: context,
-      backgroundColor: kCard,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            title: Text(e.word, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(e.zh ?? '（还没有中文对照）'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.volume_up_outlined),
-            title: const Text('听发音'),
-            onTap: () {
+      builder: (ctx) => CupertinoActionSheet(
+        title: Text(e.word, style: const TextStyle(fontWeight: FontWeight.w600)),
+        message: Text(e.zh ?? '（还没有中文对照）'),
+        actions: [
+          CupertinoActionSheetAction(
+            onPressed: () {
               Navigator.pop(ctx);
               _speak(e.word);
             },
+            child: const Text('听发音'),
           ),
-          ListTile(
-            leading: const Icon(Icons.delete_outline),
-            title: const Text('删掉这张'),
-            onTap: () async {
+          CupertinoActionSheetAction(
+            isDestructiveAction: true,
+            onPressed: () async {
               Navigator.pop(ctx);
               await Store.instance.remove(e);
               if (mounted) setState(() {});
             },
+            child: const Text('删掉这张'),
           ),
-        ]),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('取消'),
+        ),
       ),
     );
   }
@@ -373,45 +419,75 @@ class _ReviewPageState extends State<ReviewPage> {
   @override
   Widget build(BuildContext context) {
     final due = Store.instance.dueList;
-    if (due.isEmpty) {
-      return const SafeArea(
-        child: Center(
-            child: Text('今天没有要复习的，去撕几张新的吧',
-                style: TextStyle(fontSize: 14, color: kSub))),
-      );
-    }
-    final e = due[math.min(_index, due.length - 1)];
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 16, 22, 130),
-        child: Column(children: [
-          Row(children: [
-            const Text('复习',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: kInk)),
-            const Spacer(),
-            Text('还剩 ${math.max(0, due.length - _index)} 张',
-                style: const TextStyle(fontSize: 12, color: kSub)),
-          ]),
-          const SizedBox(height: 14),
-          Expanded(
-            child: GestureDetector(
-              onTap: () => setState(() => _flipped = !_flipped),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: _flipped ? _back(e) : _front(e),
-              ),
+    return CupertinoPageScaffold(
+      backgroundColor: kBg,
+      child: CustomScrollView(
+        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+        slivers: [
+          CupertinoSliverNavigationBar(
+            largeTitle: const Text('复习',
+                style: TextStyle(
+                    fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.6)),
+            backgroundColor: kBg.withOpacity(0.92),
+            border: const Border(bottom: BorderSide(color: Color(0x11000000), width: 0.5)),
+            trailing: due.isEmpty
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text('还剩 ${math.max(0, due.length - _index)} 张',
+                        style: const TextStyle(fontSize: 12, color: kSub)),
+                  ),
+          ),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 130),
+              child: due.isEmpty ? _empty() : _card(due[math.min(_index, due.length - 1)]),
             ),
           ),
-          const SizedBox(height: 14),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            _gradeBtn('忘了', 0, e),
-            _gradeBtn('再看看', 1, e),
-            _gradeBtn('记住了', 2, e),
-          ]),
-        ]),
+        ],
       ),
     );
+  }
+
+  Widget _empty() {
+    return const Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text('今天没有要复习的',
+            style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w600,
+                color: kInk,
+                letterSpacing: -0.3)),
+        SizedBox(height: 8),
+        Text('去撕几张新的吧', style: TextStyle(fontSize: 14, color: kSub)),
+      ],
+    );
+  }
+
+  Widget _card(WordEntry e) {
+    return Column(children: [
+      Expanded(
+        child: GestureDetector(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() => _flipped = !_flipped);
+          },
+          behavior: HitTestBehavior.opaque,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: _flipped ? _back(e) : _front(e),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        _gradeBtn('忘了', 0, e, const Color(0xFFD9695F)),
+        _gradeBtn('再看看', 1, e, const Color(0xFFC79A4A)),
+        _gradeBtn('记住了', 2, e, kAccent),
+      ]),
+    ]);
   }
 
   Widget _front(WordEntry e) {
@@ -420,9 +496,12 @@ class _ReviewPageState extends State<ReviewPage> {
         key: const ValueKey('f'),
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Expanded(child: f.existsSync() ? Image.file(f, fit: BoxFit.contain) : const SizedBox()),
-          const SizedBox(height: 12),
-          const Text('点一下翻面', style: TextStyle(fontSize: 12, color: kSub)),
+          Expanded(
+              child: Center(
+                  child:
+                      f.existsSync() ? Image.file(f, fit: BoxFit.contain) : const SizedBox())),
+          const SizedBox(height: 10),
+          const Text('轻点翻面', style: TextStyle(fontSize: 12, color: kSub)),
         ]);
   }
 
@@ -432,23 +511,30 @@ class _ReviewPageState extends State<ReviewPage> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
             decoration: BoxDecoration(
-                color: kCard, borderRadius: BorderRadius.circular(18), border: Border.all(color: kLine)),
+                color: kCard,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: kLine, width: 0.5)),
             child: Text(e.word,
-                style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w600, color: kInk)),
+                style: const TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w600,
+                    color: kInk,
+                    letterSpacing: -0.5)),
           ),
-          const SizedBox(height: 10),
-          Text(e.zh ?? '', style: const TextStyle(fontSize: 15, color: kSub)),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          Text(e.zh ?? '', style: const TextStyle(fontSize: 16, color: kSub)),
+          const SizedBox(height: 18),
           Text('Look at this ${e.word}!',
-              style: const TextStyle(fontSize: 14, color: kBody)),
+              style: const TextStyle(fontSize: 15, color: kBody, letterSpacing: -0.1)),
         ]);
   }
 
-  Widget _gradeBtn(String text, int quality, WordEntry e) {
+  Widget _gradeBtn(String text, int quality, WordEntry e, Color tint) {
     return GestureDetector(
       onTap: () async {
+        HapticFeedback.mediumImpact();
         await Store.instance.grade(e, quality);
         if (!mounted) return;
         setState(() {
@@ -457,10 +543,15 @@ class _ReviewPageState extends State<ReviewPage> {
         });
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        width: 96,
+        padding: const EdgeInsets.symmetric(vertical: 13),
         decoration: BoxDecoration(
-            color: kCard, borderRadius: BorderRadius.circular(20), border: Border.all(color: kLine)),
-        child: Text(text, style: const TextStyle(fontSize: 13, color: kInk)),
+            color: kCard,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: tint.withOpacity(0.35), width: 1)),
+        child: Text(text,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: tint, fontWeight: FontWeight.w500)),
       ),
     );
   }
@@ -494,99 +585,125 @@ class _ResultPageState extends State<ResultPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return CupertinoPageScaffold(
       backgroundColor: kBg,
-      body: SafeArea(
+      navigationBar: CupertinoNavigationBar(
+        middle:
+            const Text('新贴纸', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+        backgroundColor: kBg.withOpacity(0.94),
+        border: const Border(bottom: BorderSide(color: Color(0x11000000), width: 0.5)),
+        leading: CupertinoButton(
+          padding: EdgeInsets.zero,
+          onPressed: () => Navigator.pop(context),
+          child: const Icon(CupertinoIcons.xmark, size: 20, color: kInk),
+        ),
+      ),
+      child: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
           child: Column(children: [
-            Row(children: [
-              const Text('新贴纸', style: TextStyle(fontSize: 12, color: kSub, letterSpacing: 1.4)),
-              const Spacer(),
-              IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close, size: 20, color: kSub),
-              ),
-            ]),
             SizedBox(
               height: 300,
               child: Center(
                 child: TweenAnimationBuilder<double>(
                   tween: Tween(begin: 0, end: 1),
-                  duration: const Duration(milliseconds: 380),
+                  duration: const Duration(milliseconds: 420),
                   curve: Curves.easeOutBack,
                   builder: (_, v, child) => Transform.scale(
-                    scale: 0.78 + 0.22 * v,
-                    child: Transform.rotate(angle: (-9 + 6 * v) * math.pi / 180, child: child),
+                    scale: 0.76 + 0.24 * v,
+                    child: Transform.rotate(
+                        angle: (-10 + 7 * v) * math.pi / 180, child: child),
                   ),
                   child: widget.stickerPng != null
                       ? Image.memory(widget.stickerPng!, fit: BoxFit.contain)
                       : ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(12),
                           child: Image.memory(widget.photoJpg, fit: BoxFit.contain)),
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 2),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               Flexible(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
                   decoration: BoxDecoration(
                       color: kCard,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: kLine)),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: kLine, width: 0.5)),
                   child: Text(_word,
                       maxLines: 2,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
-                          fontSize: 26, fontWeight: FontWeight.w600, color: kInk)),
+                          fontSize: 27,
+                          fontWeight: FontWeight.w600,
+                          color: kInk,
+                          letterSpacing: -0.5)),
                 ),
               ),
               const SizedBox(width: 8),
-              _circle(icon: Icons.volume_up_outlined, size: 44, onTap: () => _tts.speak(_word)),
+              _round(
+                  icon: CupertinoIcons.speaker_2_fill,
+                  size: 44,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    _tts.speak(_word);
+                  }),
             ]),
-            const SizedBox(height: 10),
-            Text(_zh ?? '（还没有中文对照）', style: const TextStyle(fontSize: 14, color: kSub)),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            Text(_zh ?? '（还没有中文对照）',
+                style: const TextStyle(fontSize: 15, color: kSub)),
+            const SizedBox(height: 18),
             SizedBox(
               height: 34,
               child: ListView(
                 scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
                 children: widget.guesses
                     .map((g) => Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: GestureDetector(
-                            onTap: () => setState(() {
-                              _word = g.word;
-                              _zh = g.zh;
-                            }),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                _word = g.word;
+                                _zh = g.zh;
+                              });
+                            },
                             child: Container(
                               alignment: Alignment.center,
-                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              padding: const EdgeInsets.symmetric(horizontal: 15),
                               decoration: BoxDecoration(
-                                  color: kChip, borderRadius: BorderRadius.circular(17)),
-                              child: Text(g.zh == null ? g.word : '${g.word} · ${g.zh}',
-                                  style: const TextStyle(fontSize: 12, color: Color(0xFF5C564C))),
+                                  color: kCard,
+                                  borderRadius: BorderRadius.circular(17),
+                                  border: Border.all(color: kLine, width: 0.5)),
+                              child: Text(
+                                  g.zh == null ? g.word : '${g.word} · ${g.zh}',
+                                  style: const TextStyle(fontSize: 12.5, color: kBody)),
                             ),
                           ),
                         ))
                     .toList(),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             Text('Look at this $_word! · Can you say "$_word"?',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14, color: kBody, height: 1.45)),
-            const SizedBox(height: 22),
+                style: const TextStyle(fontSize: 15, color: kBody, height: 1.45)),
+            const SizedBox(height: 26),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              _circle(label: '重来', size: 58, onTap: () => Navigator.pop(context)),
-              const SizedBox(width: 24),
-              _circle(
-                  icon: Icons.check,
+              _round(
+                  icon: CupertinoIcons.arrow_counterclockwise,
+                  size: 58,
+                  onTap: () => Navigator.pop(context)),
+              const SizedBox(width: 26),
+              _round(
+                  icon: CupertinoIcons.checkmark_alt,
                   size: 72,
                   filled: true,
                   onTap: () async {
+                    HapticFeedback.mediumImpact();
                     await Store.instance.add(
                       word: _word,
                       zh: _zh,
@@ -595,15 +712,22 @@ class _ResultPageState extends State<ResultPage> {
                     );
                     if (context.mounted) Navigator.pop(context);
                   }),
-              const SizedBox(width: 24),
-              _circle(icon: Icons.close, size: 58, onTap: () => Navigator.pop(context)),
+              const SizedBox(width: 26),
+              _round(
+                  icon: CupertinoIcons.xmark,
+                  size: 58,
+                  onTap: () => Navigator.pop(context)),
             ]),
-            const SizedBox(height: 18),
-            GestureDetector(
-              onTap: _editWord,
+            const SizedBox(height: 20),
+            CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: _editWord,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                decoration: BoxDecoration(color: kChip, borderRadius: BorderRadius.circular(22)),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                decoration: BoxDecoration(
+                    color: kCard,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: kLine, width: 0.5)),
                 child: const Text('和你认识的名称不一样？点这里改一下',
                     style: TextStyle(fontSize: 13, color: kSub)),
               ),
@@ -614,12 +738,8 @@ class _ResultPageState extends State<ResultPage> {
     );
   }
 
-  Widget _circle(
-      {String? label,
-      IconData? icon,
-      required double size,
-      bool filled = false,
-      VoidCallback? onTap}) {
+  Widget _round(
+      {IconData? icon, required double size, bool filled = false, VoidCallback? onTap}) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -628,17 +748,18 @@ class _ResultPageState extends State<ResultPage> {
         decoration: BoxDecoration(
           color: filled ? kAccent : kCard,
           shape: BoxShape.circle,
-          border: Border.all(color: filled ? kAccent : kLine),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))
-          ],
+          border: Border.all(color: filled ? kAccent : kLine, width: filled ? 0 : 0.5),
+          boxShadow: filled
+              ? [
+                  BoxShadow(
+                      color: kAccent.withOpacity(0.22),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5))
+                ]
+              : null,
         ),
         alignment: Alignment.center,
-        child: icon != null
-            ? Icon(icon, size: size * 0.44, color: filled ? Colors.white : kInk)
-            : Text(label ?? '',
-                style: TextStyle(fontSize: 12, color: filled ? Colors.white : kInk)),
+        child: Icon(icon, size: size * 0.42, color: filled ? CupertinoColors.white : kInk),
       ),
     );
   }
@@ -646,18 +767,39 @@ class _ResultPageState extends State<ResultPage> {
   Future<void> _editWord() async {
     final wc = TextEditingController(text: _word);
     final zc = TextEditingController(text: _zh ?? '');
-    final ok = await showDialog<bool>(
+    final ok = await showCupertinoDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: kCard,
-        title: const Text('改一下', style: TextStyle(fontSize: 17)),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: wc, decoration: const InputDecoration(labelText: '英语单词')),
-          TextField(controller: zc, decoration: const InputDecoration(labelText: '中文（可不填）')),
-        ]),
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('改一下'),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            CupertinoTextField(
+              controller: wc,
+              placeholder: '英语单词',
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                  color: const Color(0xFFF2F2F7), borderRadius: BorderRadius.circular(8)),
+            ),
+            const SizedBox(height: 8),
+            CupertinoTextField(
+              controller: zc,
+              placeholder: '中文（可不填）',
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                  color: const Color(0xFFF2F2F7), borderRadius: BorderRadius.circular(8)),
+            ),
+          ]),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('算了')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('就这个')),
+          CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('算了')),
+          CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('就这个')),
         ],
       ),
     );
