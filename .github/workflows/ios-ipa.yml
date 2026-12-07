@@ -17,6 +17,9 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Clean stale xcconfig
+        run: rm -f ios/Flutter/Generated.xcconfig ios/Flutter/flutter_export_environment.sh
+
       - name: Flutter version
         run: flutter --version
 
